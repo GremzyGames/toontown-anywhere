@@ -175,7 +175,9 @@ function runSelfTest(win) {
 // hundred MB, and the game files it downloaded about 1 GB)
 function removeOldInstallLeftovers() {
   if (!app.isPackaged || !IS_WIN) return;
-  const targets = [path.join(path.dirname(process.execPath), '_internal'), path.join(DATA, 'game')];
+  const appDir = path.dirname(process.execPath);
+  const targets = [path.join(DATA, 'game')];
+  if (require('./uninstall').isOwnFolder(appDir)) targets.push(path.join(appDir, '_internal'));
   for (const t of targets) fs.rm(t, { recursive: true, force: true }, () => {});
 }
 
