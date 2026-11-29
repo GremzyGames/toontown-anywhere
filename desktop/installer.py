@@ -35,6 +35,16 @@ def default_dir():
     return os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "Programs", "TTAnywhere")
 
 
+APP_FOLDER_NAME = "TTAnywhere"
+
+
+def app_folder(chosen):
+    chosen = os.path.abspath(chosen)
+    if os.path.basename(os.path.normpath(chosen)).lower() == APP_FOLDER_NAME.lower():
+        return chosen
+    return os.path.join(chosen, APP_FOLDER_NAME)
+
+
 def make_shortcut(path, target, workdir, icon):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     ps = ('$s = (New-Object -ComObject WScript.Shell).CreateShortcut("%s"); $s.TargetPath = "%s"; $s.WorkingDirectory = "%s"; '
@@ -104,7 +114,7 @@ def main():
     ap.add_argument("--no-launch", action="store_true")
     ap.add_argument("--desktop-shortcut", action="store_true")
     a = ap.parse_args()
-    target = os.path.abspath(a.dir)
+    target = app_folder(a.dir)
 
     if a.silent:
         exe = install(target, not a.no_shortcuts, a.desktop_shortcut)

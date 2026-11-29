@@ -10,6 +10,10 @@ const { spawn, spawnSync } = require('child_process');
 const REG_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\TTAnywhere';
 const SHORTCUT_NAME = 'Toontown Anywhere.lnk';
 
+function isOwnFolder(folder) {
+  return path.basename(path.resolve(folder)).toLowerCase() === 'ttanywhere';
+}
+
 function run(silent, dataRoot) {
   const appDir = path.dirname(process.execPath);
   let keepData = true;
@@ -30,7 +34,9 @@ function run(silent, dataRoot) {
   spawnSync('reg', ['delete', REG_KEY, '/f'], { windowsHide: true });
   // the program folder holds this running program, so a script removes it once this program has closed
   const bat = path.join(process.env.TEMP || os.tmpdir(), 'tta-uninstall.bat');
-  const lines = ['@echo off', 'powershell -NoProfile -Command "try { Wait-Process -Id ' + process.pid + ' -Timeout 60 } catch {}"', 'rmdir /S /Q "' + appDir + '"'];
+  const lines = ['@echo off', 'powershell -NoProfile -Command "try { Wait-Process -Id ' + process.pid + ' -Timeout 60 } catch {}"'];
+  if (isOwnFolder(appDir)) lines.push('rmdir /S /Q "' + appDir + '"');
+  else lines.push('del /Q "' + process.execPath + '"');
   if (!keepData) lines.push('rmdir /S /Q "' + dataRoot + '"');
   lines.push('del "%~f0"');
   fs.writeFileSync(bat, lines.join('\r\n') + '\r\n');
@@ -39,4 +45,4 @@ function run(silent, dataRoot) {
   app.exit(0);
 }
 
-module.exports = { run };
+module.exports = { run, isOwnFolder };
