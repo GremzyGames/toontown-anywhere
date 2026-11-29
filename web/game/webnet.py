@@ -29,6 +29,7 @@ window.webnet = {
   },
   open: function (url) {
     var n = window.webnet;
+    if (n.ws) { var old = n.ws; n.ws = null; try { old.close(); } catch (x) {} }
     try {
       var ws = new WebSocket(url);
       ws.binaryType = 'arraybuffer';
