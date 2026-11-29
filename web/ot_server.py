@@ -29,7 +29,7 @@ class H(BaseHTTPRequestHandler):
             path = "/index.html"
         for root in (SITE, WEB):
             full = os.path.normpath(os.path.join(root, path.lstrip("/")))
-            if full.startswith(root) and os.path.isfile(full):
+            if full.startswith(root + os.sep) and os.path.isfile(full):
                 return full
         return None
 
