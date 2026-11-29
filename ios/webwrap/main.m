@@ -88,13 +88,15 @@ static CGFloat TTARightMargin(CGRect b) {
 }
 
 - (void)webView:(WKWebView *)webView didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {
+    if ([error.domain isEqualToString:NSURLErrorDomain] && error.code == NSURLErrorCancelled) return;
     [self showNote:@"No connection, retrying..."];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 4 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [self load]; });
 }
 
 - (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)action decisionHandler:(void (^)(WKNavigationActionPolicy))handler {
     NSURL *u = action.request.URL;
-    BOOL ours = [u.host hasSuffix:@"puffsco.com"] || [u.scheme isEqualToString:@"about"] || [u.scheme isEqualToString:@"blob"] || [u.scheme isEqualToString:@"data"];
+    NSString *host = u.host.lowercaseString ?: @"";
+    BOOL ours = [host isEqualToString:@"puffsco.com"] || [host hasSuffix:@".puffsco.com"] || [u.scheme isEqualToString:@"about"] || [u.scheme isEqualToString:@"blob"] || [u.scheme isEqualToString:@"data"];
     if (action.navigationType == WKNavigationTypeLinkActivated && !ours) {          // a link to another site opens in Safari
         [[UIApplication sharedApplication] openURL:u options:@{} completionHandler:nil];
         handler(WKNavigationActionPolicyCancel);

@@ -85,9 +85,9 @@ def sync_thread(thread, token, index):
     state = index.get(tid, {})
     last = state.get("last_message_id")
     new = []
-    after = last
+    after = last or "0"
     while True:
-        params = "?limit=100" + ("&after=" + after if after else "")
+        params = "?limit=100&after=" + after
         batch = api("/channels/%s/messages" % tid, token, params)
         if not batch:
             break

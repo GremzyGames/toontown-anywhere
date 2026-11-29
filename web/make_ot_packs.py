@@ -1,5 +1,6 @@
 """Build the browser download packs: _code.zip (the game's Python + config + our otpy) and one zip per resource folder, plus packs.json.
    OT_DIR=<open-toontown-anywhere fork checkout, with its resources folder>  [OTPY_BASE=<folder holding otpy/> if OT_DIR has none]  python make_ot_packs.py      (writes into web/build/site)"""
+import hashlib
 import json
 import os
 import shutil
@@ -23,6 +24,14 @@ BROWSER_ROOT = "/data/data/game_ot/assets"
 OUT = os.path.join(SITE, "_packs")
 os.makedirs(OUT, exist_ok=True)
 packs = []
+
+
+def file_sha256(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as source:
+        for chunk in iter(lambda: source.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def add(z, full, arc):
@@ -220,16 +229,7 @@ with zipfile.ZipFile(zp) as _z:
                 _bad.append("%s: %s" % (_n, _e))
 if _bad:
     raise SystemExit("syntax errors in the code pack, not publishing: " + "; ".join(_bad))
-if compile_staged():
-    with zipfile.ZipFile(zp, "a", zipfile.ZIP_STORED) as z:
-        for r, _, fs in os.walk(staging):
-            for f in fs:
-                if f.endswith(".pyc"):
-                    full = os.path.join(r, f)
-                    z.write(full, "_code/" + os.path.relpath(full, staging).replace(os.sep, "/"))
-                    n += 1
-shutil.rmtree(staging, ignore_errors=True)
-packs.append(["_code", os.path.getsize(zp)])
+packs.append(["_code", os.path.getsize(zp), file_sha256(zp)])
 print("_code", n, "files", os.path.getsize(zp) // 1024, "KB")
 for d in sorted(os.listdir(RES)):
     p = os.path.join(RES, d)
@@ -252,7 +252,7 @@ for d in sorted(os.listdir(RES)):
                     continue
                 add(z, full, arc)
                 n += 1
-    packs.append([d, os.path.getsize(zp)])
+    packs.append([d, os.path.getsize(zp), file_sha256(zp)])
     print("%-10s %6d files %8.1f MB" % (d, n, os.path.getsize(zp) / 1e6))
 json.dump(packs, open(os.path.join(SITE, "packs.json"), "w"))
 json.dump({"files": [], "code": []}, open(os.path.join(SITE, "manifest.json"), "w"))

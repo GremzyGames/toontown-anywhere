@@ -4,6 +4,7 @@ Reads the push event from $GITHUB_EVENT_PATH (commit text is untrusted: it is on
 $DISCORD_WEBHOOK. Set DRY_RUN=1 to print the payload instead of sending it."""
 import json
 import os
+import sys
 import urllib.request
 
 event = json.load(open(os.environ['GITHUB_EVENT_PATH'], encoding='utf-8'))
@@ -12,7 +13,8 @@ branch = event['ref'].split('/', 2)[-1]
 commits = [c for c in event.get('commits', []) if c.get('distinct', True)
            and not c['message'].startswith(('Merge pull request', 'Merge branch', 'Merge remote-tracking'))]
 if not commits:
-    raise SystemExit('nothing to post')
+    print('nothing to post')
+    sys.exit(0)
 
 
 def clip(text, n):

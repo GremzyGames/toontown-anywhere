@@ -55,10 +55,26 @@ def uberdog_up():
         return False
 
 
+DONE_MARK = b"ToontownAIRepository: Done."
+_scans = {}
+
+
 def district_open(logname):
     """A district's log ends its start-up with 'ToontownAIRepository: Done.' and is rewritten when the container starts."""
+    path = os.path.join(LOGS, logname)
     try:
-        return "ToontownAIRepository: Done." in open(os.path.join(LOGS, logname), errors="replace").read()
+        info = os.stat(path)
+        scan = _scans.get(logname)
+        if scan is None or scan["inode"] != info.st_ino or info.st_size < scan["offset"]:
+            scan = _scans[logname] = {"inode": info.st_ino, "offset": 0, "found": False, "tail": b""}
+        if not scan["found"] and info.st_size > scan["offset"]:
+            with open(path, "rb") as log:
+                log.seek(scan["offset"])
+                data = scan["tail"] + log.read()
+                scan["offset"] = log.tell()
+            scan["found"] = DONE_MARK in data
+            scan["tail"] = data[-len(DONE_MARK):]
+        return scan["found"]
     except OSError:
         return False
 

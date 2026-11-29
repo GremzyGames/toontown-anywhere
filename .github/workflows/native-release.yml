@@ -86,7 +86,7 @@ jobs:
       - name: Install the build tools
         run: |
           python -m pip install pyinstaller pillow cryptography
-          cd desktop && npm install --no-audit --no-fund
+          cd desktop && npm ci --no-audit --no-fund
 
       - name: Make the app icon
         run: |
@@ -158,7 +158,7 @@ jobs:
       - name: Install the build tools
         run: |
           python -m pip install pillow cryptography
-          cd desktop && npm install --no-audit --no-fund
+          cd desktop && npm ci --no-audit --no-fund
 
       - name: Make the app icon
         run: |

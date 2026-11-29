@@ -126,7 +126,7 @@ function createWindow() {
     if (url && url.startsWith('data:')) return;
     win.loadURL(OFFLINE_PAGE).catch(() => {});
     clearTimeout(retry);
-    retry = setTimeout(() => win.loadURL(PAGE_URL).catch(() => {}), 4000);
+    retry = setTimeout(() => { if (!win.isDestroyed()) win.loadURL(PAGE_URL).catch(() => {}); }, 4000);
   });
 
   // the system ended the page's process (nearly always memory or a graphics reset): start the game page again instead of leaving a blank window
@@ -175,7 +175,9 @@ function runSelfTest(win) {
 // hundred MB, and the game files it downloaded about 1 GB)
 function removeOldInstallLeftovers() {
   if (!app.isPackaged || !IS_WIN) return;
-  const targets = [path.join(path.dirname(process.execPath), '_internal'), path.join(DATA, 'game')];
+  const appDir = path.dirname(process.execPath);
+  const targets = [path.join(DATA, 'game')];
+  if (require('./uninstall').isOwnFolder(appDir)) targets.push(path.join(appDir, '_internal'));
   for (const t of targets) fs.rm(t, { recursive: true, force: true }, () => {});
 }
 

@@ -50,7 +50,7 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
                 String host = u.getHost();
-                if (host != null && host.endsWith("puffsco.com")) return false;
+                if (host != null && (host.equalsIgnoreCase("puffsco.com") || host.toLowerCase(java.util.Locale.ROOT).endsWith(".puffsco.com"))) return false;
                 String sc = u.getScheme();
                 if ("about".equals(sc) || "blob".equals(sc) || "data".equals(sc)) return false;
                 try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception e) { }      // a link to another site opens in the browser
