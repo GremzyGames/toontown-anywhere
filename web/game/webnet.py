@@ -359,7 +359,7 @@ class CConnectionRepository:
             data = bytes(self._di.getRemainingBytes())
             field_id = struct.unpack("<H", data[:2])[0]
             field = ov.dclass.getFieldByIndex(field_id)
-            if field.isOwnrecv():
+            if field is not None and field.isOwnrecv():
                 odi = DatagramIterator(self._di)
                 ov.dclass.receiveUpdate(ov, odi)
         distobj = repo.doId2do.get(do_id)
