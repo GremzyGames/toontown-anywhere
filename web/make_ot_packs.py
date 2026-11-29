@@ -3,6 +3,9 @@
 import hashlib
 import json
 import os
+import shutil
+import subprocess
+import tempfile
 import zipfile
 import zlib
 
@@ -16,6 +19,8 @@ OTPY_BASE = os.environ.get("OTPY_BASE") or OT
 if not os.path.isdir(os.path.join(OTPY_BASE, "otpy")):
     raise SystemExit("otpy/ not found: build from a checkout of the open-toontown-anywhere fork, or set OTPY_BASE to the folder that holds otpy/")
 SITE = os.path.join(HERE, "build", "site")
+PYC_PYTHON = os.environ.get("PYC_PYTHON", "python3.12")
+BROWSER_ROOT = "/data/data/game_ot/assets"
 OUT = os.path.join(SITE, "_packs")
 os.makedirs(OUT, exist_ok=True)
 packs = []
@@ -159,6 +164,27 @@ def web_patch(arc, text):
 
 zp =os.path.join(OUT, "_code.zip")
 n = 0
+staging = tempfile.mkdtemp(prefix="tta-code-")
+
+
+def stage(rel, data):
+    dest = os.path.join(staging, rel)
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    with open(dest, "wb") as out:
+        out.write(data)
+
+
+def compile_staged():
+    if PYC_PYTHON == "none" or not shutil.which(PYC_PYTHON):
+        print("  no %s found: the code pack holds source only, and the browser compiles it on every start (set PYC_PYTHON)" % PYC_PYTHON)
+        return False
+    version = subprocess.run([PYC_PYTHON, "-c", "import sys; print(sys.implementation.cache_tag)"], capture_output=True, text=True, check=True).stdout.strip()
+    if version != "cpython-312":
+        raise SystemExit("%s is %s: the browser runs CPython 3.12, so its .pyc files must come from 3.12" % (PYC_PYTHON, version))
+    subprocess.run([PYC_PYTHON, "-I", "-m", "compileall", "-q", "-j", "0", "--invalidation-mode", "unchecked-hash", "-d", BROWSER_ROOT, staging], check=True)
+    return True
+
+
 with zipfile.ZipFile(zp, "w", zipfile.ZIP_STORED) as z:
     for pkg, base in (("otp", OT), ("toontown", OT), ("otpy", OTPY_BASE)):
         for r, ds, fs in os.walk(os.path.join(base, pkg)):
@@ -171,7 +197,9 @@ with zipfile.ZipFile(zp, "w", zipfile.ZIP_STORED) as z:
                     # a browser's graphics layer has no alpha test, so the game's "binary"/"dual" see-through modes draw solid: use plain blending
                     text = text.replace("TransparencyAttrib.MDual", "TransparencyAttrib.MAlpha").replace("TransparencyAttrib.MBinary", "TransparencyAttrib.MAlpha")
                     text = web_patch(arc, text)
-                    z.writestr(arc, text.encode("utf-8", errors="surrogateescape"))
+                    data = text.encode("utf-8", errors="surrogateescape")
+                    z.writestr(arc, data)
+                    stage(arc[len("_code/"):], data)
                     n += 1
     import pytz
     pz = os.path.dirname(os.path.dirname(pytz.__file__))
@@ -179,7 +207,10 @@ with zipfile.ZipFile(zp, "w", zipfile.ZIP_STORED) as z:
         ds[:] = [d for d in ds if d != "__pycache__"]
         for f in fs:
             full = os.path.join(r, f)
-            add(z, full, "_code/" + os.path.relpath(full, pz).replace(os.sep, "/"))
+            arc = "_code/" + os.path.relpath(full, pz).replace(os.sep, "/")
+            add(z, full, arc)
+            if f.endswith(".py"):
+                stage(arc[len("_code/"):], open(full, "rb").read())
             n += 1
     for f in os.listdir(os.path.join(OT, "etc")):
         add(z, os.path.join(OT, "etc", f), "_code/etc/" + f)
