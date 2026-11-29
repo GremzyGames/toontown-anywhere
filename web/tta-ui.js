@@ -18,7 +18,7 @@
   // storage names that hold the downloaded game files keep their earlier names, so those 390 MB are not fetched again
   const T = window.ttr = window.tta = {   // (the game code in the server pack still looks for window.ttr)
     aa: (() => { try { return window.localStorage.getItem('tta_aa') === '0' ? '0' : '1'; } catch (e) { return '1'; } })(),
-    pyReady: false, go: false, gameConfig: '', typeBtn: '', dbg: false, safeL: 0, safeR: 0, safeT: 0, safeB: 0, vh: 0, pycode: '', winW: 0, winH: 0, mc: 0, cookie: '', inp: '0,0,0,0,0,0,0,0', camN: 0, txtIn: 0, txtSub: 0, txtVal: '',
+    pyReady: false, go: false, gameConfig: '', typeBtn: '', dbg: false, safeL: 0, safeR: 0, safeT: 0, safeB: 0, vh: 0, pycode: '', winW: 0, winH: 0, mc: 0, cookie: '', loginToken: '', inp: '0,0,0,0,0,0,0,0', camN: 0, txtIn: 0, txtSub: 0, txtVal: '',
     // The game connection normally goes through the same address as the page (via the tunnel). A tester can use the direct route instead by opening
     // the page with ?ws=wss://ws.puffsco.com/ws (remembered on that device; ?ws=off goes back). Only addresses under our own domain are accepted:
     // the connection carries the sign-in, so a link must never be able to point it somewhere else.
@@ -668,8 +668,8 @@
     try {
       const r = await fetch(prefs.base + path, { method: 'POST', body: text, headers: { 'Content-Type': 'text/plain' } });
       const t = (await r.text()).trim();
-      if (r.status === 404) return { ok: true, tag: 'ok', text: t };
-      return { ok: r.ok, tag: r.ok ? t : '', text: t };
+      if (r.status === 404) return { ok: true, tag: 'ok', text: t, token: '' };
+      return { ok: r.ok, tag: r.ok ? t : '', text: t, token: (r.ok && r.headers.get('X-TTA-Token')) || '' };
     } catch (e) { return { ok: false, tag: '', text: "Can't reach the Toontown server. Check your Wi-Fi." }; }
   }
   async function signIn() {
@@ -682,7 +682,7 @@
     playBtn.disabled = false;
     if (!r.ok) { loginMessage(r.text || 'Sign-in failed.', true); return; }
     LS.setItem(prefs.userKey, user); LS.setItem(prefs.userKey + '.pw', pw);
-    const proceed = () => startGame(cookie);
+    const proceed = () => startGame(user, r.token);
     if (r.tag === 'setup') showRecoveryCard(false, cookie, user, proceed); else proceed();
   }
   [uField, pField].forEach((f) => {
@@ -878,7 +878,7 @@
     try { await downloadAll(); showLogin(); plog('JS| startup login-ready totalMs=' + Math.round(performance.now() - T.bootStart)); }
     catch (e) { console.error(e); showError(String(e && e.stack || e)); }
   }
-  async function startGame(cookie) {
+  async function startGame(user, token) {
     T.gameStartAt = performance.now();
     login.style.display = 'none'; cardClose(); showLoad(true);
     setStatus('Starting Toontown...', '', null); bar.style.display = 'none'; spin.style.display = '';
@@ -890,8 +890,8 @@
       clearTimeout(timer);
       if (r.ok) T.gameConfig = await r.text();
     } catch (e) { }
-    T.cookie = cookie; T.go = true;
-    plog('JS| session user: ' + String(cookie).split(':')[0] + ' route ' + (T.wsUrl.indexOf('//' + location.host + '/') >= 0 ? 'tunnel' : 'direct'));       // the name only, never the password
+    T.cookie = user; T.loginToken = token || ''; T.go = true;
+    plog('JS| session user: ' + user + ' route ' + (T.wsUrl.indexOf('//' + location.host + '/') >= 0 ? 'tunnel' : 'direct'));       // the name only, never the password
   }
   T.started = function () {          // called by the game once it is drawing
     if (Number.isFinite(T.gameStartAt)) plog('JS| startup first-draw afterLoginMs=' + Math.round(performance.now() - T.gameStartAt));
