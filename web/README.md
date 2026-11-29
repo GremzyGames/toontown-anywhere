@@ -19,7 +19,9 @@ background and system fonts) and an optional `logo.png`.
 
 ## Build
 
-1. Install [pygbag](https://github.com/pygame-web/pygbag) (the live site uses CDN version 0.9.3) and `pytz`.
+1. Install [pygbag](https://github.com/pygame-web/pygbag) (the live site uses CDN version 0.9.3) and `pytz`, and have
+   `python3.12` on the path: `make_ot_packs.py` uses it to precompile the code pack for the browser's CPython 3.12
+   (`PYC_PYTHON=/path/to/python3.12` to point elsewhere, `PYC_PYTHON=none` to ship source only).
 2. Build the page from the glue code:
 
    ```
