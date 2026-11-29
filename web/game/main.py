@@ -470,7 +470,7 @@ def _depth_reset(b):
 
 # Decals (windows and doors drawn on walls) are made to win over the wall only by a depth offset of 1 per level. On the phone's graphics
 # layer that is too little, which is what makes them flicker. ?decal=N adds N more per level.
-from panda3d.core import DecalEffect as _DE
+from panda3d.core import DecalEffect as _DecalEffect
 try:
     _DECAL = int((_pq2(_q.lstrip("?")).get("decal", ["0"]) or ["0"])[0])
 except BaseException:
@@ -484,7 +484,7 @@ def boost_decals(root):
     try:
         nodes = [root] + [n for n in root.findAllMatches("**")]
         for n in nodes:
-            if n.hasEffect(_DE):
+            if n.hasEffect(_DecalEffect):
                 for i in range(n.getNumChildren()):
                     c = n.getChild(i)
                     c.setDepthOffset(_DECAL)
