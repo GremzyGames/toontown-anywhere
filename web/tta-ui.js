@@ -1594,7 +1594,7 @@
   // buttons (the chat menus) miss.
   (function () {
     const DOWN_DELAY = 70, MIN_HOLD = 60;
-    let active = null, last = null, pressed = false, downTimer = null, downPlanned = 0;
+    let active = null, touch = null, pendingRelease = null;
     // Cursor mode (Settings > Touch pointer): the screen is a trackpad. Dragging anywhere moves the glove cursor drawn over the game (the
     // same pointer a desktop shows); a short tap clicks where the cursor is. Tap mode (the default) clicks where the finger lands.
     const cursorOn = () => lsGet('tta_pointer', 'tap') === 'cursor';
@@ -1626,10 +1626,12 @@
       cv.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window, clientX: e.clientX, clientY: e.clientY,
         screenX: e.screenX, screenY: e.screenY, button: 0, buttons: buttons !== undefined ? buttons : (type === 'mouseup' ? 0 : 1) }));
     }
-    function press() { if (downTimer) { clearTimeout(downTimer); downTimer = null; } if (!pressed) { pressed = true; fire('mousedown', last); } }
+    function press(state) { if (state.downTimer) { clearTimeout(state.downTimer); state.downTimer = null; } if (!state.pressed) { state.pressed = true; fire('mousedown', state.last); } }
+    function flushRelease() { if (pendingRelease) { const release = pendingRelease; pendingRelease = null; clearTimeout(release.timer); release.run(); } }
     document.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' || !isGame(e.target) || active !== null) return;
-      active = e.pointerId; last = e; e.preventDefault();
+      flushRelease();
+      active = e.pointerId; e.preventDefault();
       if (cursorOn()) {
         const ses = session = { x: e.clientX, y: e.clientY, t: Date.now(), moved: false, dragging: false, timer: null };
         ses.timer = setTimeout(() => {
@@ -1640,9 +1642,9 @@
         showCursor(); return;
       }
       session = null;
+      const state = touch = { last: e, pressed: false, downTimer: null, downPlanned: Date.now() + DOWN_DELAY };
       fire('mousemove', e);
-      downPlanned = Date.now() + DOWN_DELAY;
-      downTimer = setTimeout(press, DOWN_DELAY);
+      state.downTimer = setTimeout(() => press(state), DOWN_DELAY);
     }, { capture: true, passive: false });
     document.addEventListener('pointermove', (e) => {
       if (e.pointerId !== active) return;
@@ -1654,7 +1656,8 @@
         showCursor(); fire('mousemove', gloveAt(), session.dragging ? 1 : 0);
         return;
       }
-      last = e; fire('mousemove', e);
+      if (touch) touch.last = e;
+      fire('mousemove', e);
     }, { capture: true, passive: false });
     const up = (e) => {
       if (e.pointerId !== active) return;
@@ -1671,9 +1674,13 @@
         }
         return;
       }
-      active = null; last = e;
-      const wait = Math.max(0, downPlanned + MIN_HOLD - Date.now());
-      setTimeout(() => { press(); pressed = false; fire('mouseup', e); }, wait);
+      active = null;
+      const state = touch; touch = null;
+      if (!state) return;
+      state.last = e;
+      const release = { run: () => { press(state); fire('mouseup', e); } };
+      release.timer = setTimeout(() => { if (pendingRelease === release) pendingRelease = null; release.run(); }, Math.max(0, state.downPlanned + MIN_HOLD - Date.now()));
+      pendingRelease = release;
     };
     document.addEventListener('pointerup', up, true);
     document.addEventListener('pointercancel', up, true);
