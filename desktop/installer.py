@@ -138,8 +138,8 @@ def main():
         try:
             state["exe"] = install(target, True, desk.get(), progress)
             root.after(0, finished)
-        except Exception as e:
-            root.after(0, lambda: (messagebox.showerror("Setup", "Setup could not finish:\n%s" % e), root.destroy()))
+        except Exception as error:
+            root.after(0, lambda error=error: (messagebox.showerror("Setup", "Setup could not finish:\n%s" % error), root.destroy()))
 
     def finished():
         msg.set("Installed. Have fun!")
