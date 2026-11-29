@@ -17,7 +17,7 @@ for f in glob.glob(os.path.join(YIN, "*.yaml")):
     s = open(f, encoding="utf8").read()
     if re.search(r"^class: Account", s, re.M):
         i = int(re.search(r"^id: (\d+)", s, re.M).group(1))
-        av = [int(x) for x in re.search(r'ACCOUNT_AV_SET: "\[([^\]]*)\]"', s).group(1).split(",") if int(x)]
+        av = [int(x) for x in re.search(r'ACCOUNT_AV_SET: "\[([^\]]*)\]"', s).group(1).split(",") if x.strip() and int(x)]
         k = re.search(r"ACCOUNT_ID: .*?b'([^']*)'", s)
         accts[i] = (k.group(1) if k else None, av)
 
