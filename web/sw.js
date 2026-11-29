@@ -11,7 +11,7 @@ self.addEventListener('push', (e) => {
     body: String(d.body || '').slice(0, 240),
     icon: 'icon-192.png',
     badge: 'icon-192.png',
-    data: { url: typeof d.url === 'string' && d.url.charAt(0) === '/' ? d.url : '/play/' },
+    data: { url: typeof d.url === 'string' && d.url.charAt(0) === '/' && d.url.charAt(1) !== '/' && d.url.charAt(1) !== '\\' ? d.url : '/play/' },
   }));
 });
 
