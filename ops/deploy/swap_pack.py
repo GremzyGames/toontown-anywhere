@@ -3,9 +3,10 @@
     python3 swap_pack.py <web folder> <tag> _code/toontown/x/Y.py=/path/to/Y.py [more ...]
 
 <web folder> is /DATA/AppData/ot-live/web for the live site or /DATA/AppData/ot-test/web for the test copy. Players fetch the pack again
-because its size (part of the cache key) changed. Only files that are already in the pack can be replaced. The old pack and packs.json are
+because its size and hash (the cache key) changed. Only files that are already in the pack can be replaced. The old pack and packs.json are
 kept as _code.zip.before-<tag> and packs.json.before-<tag>.
 """
+import hashlib
 import json
 import os
 import shutil
@@ -35,6 +36,6 @@ if done != set(rep):
 os.replace(tmp, P)
 packs = json.load(open(J))
 assert packs[0][0] == '_code'
-packs[0][1] = os.path.getsize(P)
+packs[0][1:] = [os.path.getsize(P), hashlib.sha256(open(P, 'rb').read()).hexdigest()]
 open(J, 'w').write(json.dumps(packs))
 print('code pack', packs[0][1])
