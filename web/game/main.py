@@ -932,6 +932,10 @@ async def main():
             pass
         user = cookie.split(":")[0] or "dev"
         os.environ["LOGIN_TOKEN"] = user
+        try:
+            play_token = str(TTA.loginToken or "") or user
+        except BaseException:
+            play_token = user
         import runpy
         _out, _err = sys.stdout, sys.stderr
         from toontown.launcher.ToontownDummyLauncher import ToontownDummyLauncher
@@ -939,7 +943,7 @@ async def main():
 
         class WebLauncher(ToontownDummyLauncher):
             def getPlayToken(self):
-                return user
+                return play_token
 
         builtins.launcher = WebLauncher()
 
