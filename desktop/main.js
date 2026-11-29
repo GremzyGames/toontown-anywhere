@@ -126,7 +126,7 @@ function createWindow() {
     if (url && url.startsWith('data:')) return;
     win.loadURL(OFFLINE_PAGE).catch(() => {});
     clearTimeout(retry);
-    retry = setTimeout(() => win.loadURL(PAGE_URL).catch(() => {}), 4000);
+    retry = setTimeout(() => { if (!win.isDestroyed()) win.loadURL(PAGE_URL).catch(() => {}); }, 4000);
   });
 
   // the system ended the page's process (nearly always memory or a graphics reset): start the game page again instead of leaving a blank window
