@@ -39,7 +39,7 @@ window.webnet = {
         if (n.ws !== ws) return;
         n.lastRx = Date.now();
         var b = new Uint8Array(e.data), s = '';
-        for (var i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+        for (var i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192));
         n.rx.push(s);
       };
       ws.onclose = function (e) {
@@ -106,7 +106,8 @@ class CConnectionRepository:
         self._msg_sender = 0
         self._msg_type = 0
         self._out = []          # framed bytes waiting for the socket to open
-        self._inbuf = b""
+        self._inbuf = bytearray()
+        self._inpos = 0
         self._started = False
         self._hello_sent = False    # the server takes CLIENT_HELLO once per connection; a second one gets the player thrown out (error 108, then 106)
 
@@ -192,7 +193,8 @@ class CConnectionRepository:
         self._out = []
         self._bundle_msgs = []
         self._simulated_disconnect = False
-        self._inbuf = b""
+        self._inbuf = bytearray()
+        self._inpos = 0
         self._hello_sent = False
         self._started = True
         return True        # the socket opens in the background; sends wait until it is open
@@ -213,7 +215,8 @@ class CConnectionRepository:
             pass
         self._started = False
         self._out = []
-        self._inbuf = b""
+        self._inbuf = bytearray()
+        self._inpos = 0
         self._simulated_disconnect = False
 
     def shutdown(self):
@@ -291,24 +294,30 @@ class CConnectionRepository:
     # ---- receiving ----
     def _pump(self):
         self._push_out()
+        if self._inpos:
+            del self._inbuf[:self._inpos]
+            self._inpos = 0
         s = str(_wn.pull())
         if s:
             self._inbuf += base64.b64decode(s)
 
     def _next_datagram(self):
         h = self._tcp_header_size
+        start = self._inpos
+        available = len(self._inbuf) - start
         if h == 0:
-            if not self._inbuf:
+            if not available:
                 return False
-            data, self._inbuf = self._inbuf, b""
+            data = bytes(self._inbuf[start:])
+            self._inpos = len(self._inbuf)
         else:
-            if len(self._inbuf) < h:
+            if available < h:
                 return False
-            n = struct.unpack("<H" if h == 2 else "<I", self._inbuf[:h])[0]
-            if len(self._inbuf) < h + n:
+            n = struct.unpack_from("<H" if h == 2 else "<I", self._inbuf, start)[0]
+            if available < h + n:
                 return False
-            data = self._inbuf[h:h + n]
-            self._inbuf = self._inbuf[h + n:]
+            data = bytes(self._inbuf[start + h:start + h + n])
+            self._inpos = start + h + n
         self._dg = Datagram(data)
         return True
 
