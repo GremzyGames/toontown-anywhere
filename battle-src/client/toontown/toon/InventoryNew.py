@@ -6,7 +6,7 @@ from toontown.toonbase import TTLocalizer
 from toontown.quest import BlinkingArrows
 from direct.interval.IntervalGlobal import *
 from direct.directnotify import DirectNotifyGlobal
-from toontown.toonbase import ToontownGlobals
+from toontown.toonbase import ModernTT, ToontownGlobals
 from otp.otpbase import OTPGlobals
 
 class InventoryNew(InventoryBase.InventoryBase, DirectFrame):
@@ -53,6 +53,7 @@ class InventoryNew(InventoryBase.InventoryBase, DirectFrame):
         self.propBonusIval = Parallel()
         self.activateMode = 'book'
         self.load()
+        self._themeBookGrid()
         self.hide()
         return
 
@@ -251,8 +252,8 @@ class InventoryNew(InventoryBase.InventoryBase, DirectFrame):
         # Tracks and their panel live on this node so the book can place them
         # without moving the delete button or the detail card.
         self.trackRig = self.invFrame.attachNewNode('track-rig')
-        DirectFrame(parent=self.trackRig, relief=DGG.FLAT, frameColor=(0.78, 0.82, 0.88, 1), frameSize=(-0.982, 0.982, -0.865, 0.145), pos=(0, -1, 0))
-        DirectFrame(parent=self.trackRig, relief=DGG.FLAT, frameColor=(0.17, 0.19, 0.23, 0.96), frameSize=(-0.970, 0.970, -0.853, 0.133), pos=(0, -1, 0))
+        self.gridOutline = DirectFrame(parent=self.trackRig, relief=DGG.FLAT, frameColor=(0.78, 0.82, 0.88, 1), frameSize=(-0.982, 0.982, -0.865, 0.145), pos=(0, -1, 0))
+        self.gridFill = DirectFrame(parent=self.trackRig, relief=DGG.FLAT, frameColor=(0.17, 0.19, 0.23, 0.96), frameSize=(-0.970, 0.970, -0.853, 0.133), pos=(0, -1, 0))
         grid_font = ToontownGlobals.getInterfaceFont()
         # On phones keep the track, progress bar and gag slots in separate
         # columns. Stacking two lines in one row made the shop text illegible.
@@ -262,13 +263,17 @@ class InventoryNew(InventoryBase.InventoryBase, DirectFrame):
         bar_x, bar_z = (-0.377, 0) if compact else (-0.648, -0.025)
         slot_x = -0.14 if compact else self.ButtonXOffset - 0.065
         slot_spacing = 0.154 if compact else self.ButtonXSpacing
+        self.gridRowOutlines = []
         for track in range(0, len(Tracks)):
             r = TrackColors[track][0]
             g = TrackColors[track][1]
             b = TrackColors[track][2]
             # Same footprint as InventoryRow, so the bar stays on the book page.
             rowPos = (0, 0.3, self.TrackYOffset + track * self.TrackYSpacing)
-            DirectFrame(parent=self.trackRig, relief=DGG.FLAT, state=DGG.DISABLED, scale=(1.0, 1.0, 1.1), pos=rowPos, frameColor=(0.90, 0.92, 0.95, 1), frameSize=(-0.906, 0.906, -0.060, 0.060))
+            border = DirectFrame(parent=self.trackRig, relief=DGG.FLAT, state=DGG.DISABLED,
+                                 scale=(1.0, 1.0, 1.1), pos=rowPos,
+                                 frameColor=(0.90, 0.92, 0.95, 1), frameSize=(-0.906, 0.906, -0.060, 0.060))
+            self.gridRowOutlines.append(border)
             trackFrame = DirectFrame(parent=self.trackRig, relief=DGG.FLAT, state=DGG.NORMAL, scale=(1.0, 1.0, 1.1), pos=rowPos, frameColor=(r * 0.35 + 0.08,
              g * 0.35 + 0.08,
              b * 0.35 + 0.08,
@@ -424,6 +429,7 @@ class InventoryNew(InventoryBase.InventoryBase, DirectFrame):
         self.detailDataLabel['text_pos'] = (0, 0)
         self.detailDataLabel['text_wordwrap'] = None
         self._resetTrackRig()
+        self._themeBookGrid()
         self.deactivateButtons()
         self.heal = heal
         self.trap = trap
@@ -1144,6 +1150,40 @@ class InventoryNew(InventoryBase.InventoryBase, DirectFrame):
         rig.setPos(rig_x, 0, rig_z)
         rig.setScale(scale)
 
+    def _themeBookGrid(self):
+        modern = ModernTT.enabled() and self.activateMode in ('book', 'bookDelete')
+        self.gridFill['frameColor'] = ModernTT.PANEL_FILL if modern else (0.17, 0.19, 0.23, 0.96)
+        self.gridOutline.hide() if modern else self.gridOutline.show()
+        if not self.trackRig.hasPythonTag('bookOutline') and modern:
+            border = ModernTT.outline(self.gridFill, self.gridFill['frameSize'], 0.006,
+                                      color=ModernTT.PANEL_OUTLINE, radius=3)
+            self.trackRig.setPythonTag('bookOutline', border)
+        if self.trackRig.hasPythonTag('bookOutline'):
+            border = self.trackRig.getPythonTag('bookOutline')
+            border.show() if modern else border.hide()
+        for border in self.gridRowOutlines:
+            border['frameColor'] = ModernTT.PANEL_OUTLINE if modern else (0.90, 0.92, 0.95, 1)
+        if modern:
+            ModernTT.roundFrame(self.gridFill, radius=3)
+        else:
+            self.gridFill['frameTexture'] = None
+        for widget in (*self.gridRowOutlines, *self.trackRows):
+            if modern:
+                ModernTT.roundFrame(widget, radius=6)
+            else:
+                widget['frameTexture'] = None
+        for row in self.buttons:
+            for button in row:
+                button.setPythonTag('modernTT', modern)
+                modern_outline = button.getPythonTag('modernOutline')
+                modern_outline.show() if modern else modern_outline.hide()
+                for edge in button.getPythonTag('classicOutline'):
+                    edge.hide() if modern else edge.show()
+                if modern:
+                    ModernTT.roundFrame(button)
+                else:
+                    button['frameTexture'] = None
+
     def _addGagOutline(self, button):
         """Hairline outline. Hidden with the button, so locked slots draw nothing."""
         # Wraps the icon and the quantity, and stays inside the track row (±0.0569).
@@ -1156,8 +1196,12 @@ class InventoryNew(InventoryBase.InventoryBase, DirectFrame):
             (left - t, left, bottom, top),
             (right, right + t, bottom, top),
         )
-        for frame in edges:
-            DirectFrame(parent=button, relief=DGG.FLAT, state=DGG.DISABLED, frameColor=color, frameSize=frame, pos=(0, 0, 0))
+        classic = [DirectFrame(parent=button, relief=DGG.FLAT, state=DGG.DISABLED,
+                               frameColor=color, frameSize=frame) for frame in edges]
+        button.setPythonTag('classicOutline', classic)
+        modern = ModernTT.outline(button, (left, right, bottom, top), t, color=ModernTT.BOOK_OUTLINE)
+        modern.hide()
+        button.setPythonTag('modernOutline', modern)
 
     def _paintSlot(self, button, kind):
         """Draw the gag as a thin slot. Keeps the icon, quantity, and click rules."""
@@ -1179,6 +1223,8 @@ class InventoryNew(InventoryBase.InventoryBase, DirectFrame):
         }
         # Grey you can see the track color through. Smaller than the row, so it stays inside.
         grey = Vec4(0.45, 0.48, 0.52, 0.62)
+        if button.getPythonTag('modernTT'):
+            grey = ModernTT.BUTTON
         button.configure(relief=DGG.FLAT, frameSize=(-0.062, 0.080, -0.046, 0.050), frameColor=(grey, grey, grey, grey), image_scale=0.001, image_color=(1, 1, 1, 0))
 
     def makePressable(self, button, track, level):

@@ -2,7 +2,7 @@ from . import ShtikerPage
 from toontown.toonbase import ToontownBattleGlobals
 from direct.gui.DirectGui import *
 from panda3d.core import *
-from toontown.toonbase import ToontownGlobals
+from toontown.toonbase import ModernTT, ToontownGlobals
 from toontown.toonbase import TTLocalizer
 
 class InventoryPage(ShtikerPage.ShtikerPage):
@@ -20,10 +20,10 @@ class InventoryPage(ShtikerPage.ShtikerPage):
         edge = (0.78, 0.82, 0.88, 1)
         fill = (0.17, 0.19, 0.23, 0.96)
         self.gagFrame = DirectFrame(parent=self, relief=None, pos=(0.1, 0, -0.47), scale=(0.35, 0.35, 0.35))
-        DirectFrame(parent=self.gagFrame, relief=DGG.FLAT, frameColor=edge, frameSize=(-0.62, 0.58, -0.68, 0.60))
-        DirectFrame(parent=self.gagFrame, relief=DGG.FLAT, frameColor=fill, frameSize=(-0.56, 0.52, -0.62, 0.54))
+        self.gagEdge = DirectFrame(parent=self.gagFrame, relief=DGG.FLAT, frameColor=edge, frameSize=(-0.62, 0.58, -0.68, 0.60))
+        self.gagFill = DirectFrame(parent=self.gagFrame, relief=DGG.FLAT, frameColor=fill, frameSize=(-0.56, 0.52, -0.62, 0.54))
         self.trackCard = DirectFrame(parent=self, relief=None, pos=(-0.4, 0, -0.47), scale=(0.35, 0.35, 0.35))
-        DirectFrame(parent=self.trackCard, relief=DGG.FLAT, frameColor=edge, frameSize=(-0.82, 0.78, -0.66, 0.58))
+        self.trackEdge = DirectFrame(parent=self.trackCard, relief=DGG.FLAT, frameColor=edge, frameSize=(-0.82, 0.78, -0.66, 0.58))
         self.trackInfo = DirectFrame(parent=self.trackCard, relief=DGG.FLAT, frameColor=fill, frameSize=(-0.76, 0.72, -0.60, 0.52), text='', text_wordwrap=11, text_align=TextNode.ALeft, text_scale=0.12, text_pos=(-0.65, 0.3), text_fg=(0.9, 0.92, 0.95, 1))
         self.trackProgress = DirectWaitBar(parent=self.trackInfo, pos=(0, 0, -0.2), relief=DGG.SUNKEN, frameSize=(-0.6,
          0.6,
@@ -42,9 +42,27 @@ class InventoryPage(ShtikerPage.ShtikerPage):
     def __moneyChange(self, money):
         self.moneyDisplay['text'] = str(money)
 
+    def _styleLowerPanels(self):
+        modern = ModernTT.enabled()
+        for edge, fill in ((self.gagEdge, self.gagFill), (self.trackEdge, self.trackInfo)):
+            fill['frameColor'] = ModernTT.PANEL_FILL if modern else (0.17, 0.19, 0.23, 0.96)
+            edge.hide() if modern else edge.show()
+            if modern and not fill.hasPythonTag('bookOutline'):
+                border = ModernTT.outline(fill, fill['frameSize'], 0.018,
+                                          color=ModernTT.PANEL_OUTLINE, radius=5)
+                fill.setPythonTag('bookOutline', border)
+            if fill.hasPythonTag('bookOutline'):
+                border = fill.getPythonTag('bookOutline')
+                border.show() if modern else border.hide()
+            if modern:
+                ModernTT.roundFrame(fill, radius=5)
+            else:
+                fill['frameTexture'] = None
     def enter(self):
         ShtikerPage.ShtikerPage.enter(self)
+        self._styleLowerPanels()
         base.localAvatar.inventory.setActivateMode('book')
+        base.localAvatar.inventory.updateTotalPropsText()
         base.localAvatar.inventory.show()
         base.localAvatar.inventory.reparentTo(self)
         self.moneyDisplay['text'] = str(base.localAvatar.getMoney())
@@ -140,7 +158,9 @@ class InventoryPage(ShtikerPage.ShtikerPage):
         if self.onscreen or base.localAvatar.questPage.onscreen:
             return
         self.onscreen = 1
+        self._styleLowerPanels()
         base.localAvatar.inventory.setActivateMode('book')
+        base.localAvatar.inventory.updateTotalPropsText()
         base.localAvatar.inventory.show()
         base.localAvatar.inventory.reparentTo(self)
         self.moneyDisplay['text'] = str(base.localAvatar.getMoney())
