@@ -1,0 +1,41 @@
+--- a/otp/chat/ChatManager.py
++++ b/otp/chat/ChatManager.py
+@@ -279,13 +279,9 @@
+         if hasManager:
+             if base.cr.playerFriendsManager.askAvatarOnline(avatarId):
+                 online = 1
+-        avatarUnderstandable = 0
++        avatarUnderstandable = bool(avatarId and online
++                                    and base.talkAssistant.checkWhisperTypedChatAvatar(avatarId))
+         playerUnderstandable = 0
+-        av = None
+-        if avatarId:
+-            av = self.cr.identifyAvatar(avatarId)
+-        if av != None:
+-            avatarUnderstandable = av.isUnderstandable()
+         if playerId:
+             if playerId in base.cr.playerFriendsManager.playerId2Info:
+                 playerInfo = base.cr.playerFriendsManager.playerId2Info.get(playerId)
+--- a/otp/chat/TalkAssistant.py
++++ b/otp/chat/TalkAssistant.py
+@@ -654,17 +654,15 @@
+         error = None
+         message = self.plainText(message)
+         receiver = base.cr.doId2do.get(receiverAvId)
+-        if receiver and not base.localAvatar._whisperViaUD(receiverAvId):
++        if base.localAvatar._whisperViaUD(receiverAvId):
++            base.cr.toonPresence.up_whisper(receiverAvId, 0, 0, message)
++        elif receiver:
+             receiver.sendUpdate('setTalkWhisper', [0,
+              0,
+              '',
+              message,
+              [],
+              0])
+-        else:
+-            receiver = base.cr.identifyAvatar(receiverAvId)
+-            if receiver:
+-                base.cr.toonPresence.up_whisper(receiverAvId, 0, 0, message)
+         return error
+ 
+     def sendAccountTalk(self, message, receiverAccount):
