@@ -9,6 +9,7 @@ existing artwork. Panel art is generated here and is not a replacement for
 those icons.
 """
 import os
+from math import ceil
 from panda3d.core import *
 from direct.gui.DirectGui import *
 from direct.interval.IntervalGlobal import Sequence, LerpScaleInterval, Parallel, Func
@@ -16,7 +17,7 @@ from direct.showbase.DirectObject import DirectObject
 from direct.directnotify import DirectNotifyGlobal
 
 from toontown.toonbase import ToontownBattleGlobals as TBG
-from toontown.toonbase import TTLocalizer, ToontownGlobals
+from toontown.toonbase import ModernTT, TTLocalizer, ToontownGlobals
 from toontown.battle import BattleBase
 from toontown.battle import SuitBattleGlobals
 from toontown.suit import SuitDNA
@@ -233,6 +234,8 @@ class BattleOverhaulUI(DirectObject):
         if self.loaded:
             return
         self.loaded = True
+        self.modern = ModernTT.enabled()
+        self.actionColor = ModernTT.BUTTON if self.modern else (0.28, 0.40, 0.54, 1)
         self._loadSounds()
         self.root = DirectFrame(parent=base.aspect2d, relief=None, sortOrder=0)
         self.root.setBin('gui-popup', OVERLAY_SORT)
@@ -249,8 +252,11 @@ class BattleOverhaulUI(DirectObject):
         self.cluster = self.root.attachNewNode('tta-battle-cluster')
         # The first thing drawn is the bottom bar, not two tall boxes.
         self.cluster.setPos(0, 0, -0.52)
-        self.outerOutline = self._box(self.cluster, 1, 1, (0, 0, 0, 0), (0.78, 0.82, 0.88, 1))
-        self.outerOutline.getPythonTag("fill").hide()
+        self.outerOutline = self._box(self.cluster, 1, 1, (0, 0, 0, 0), (0.78, 0.82, 0.88, 1), outer=True)
+        if self.modern:
+            self.outerOutline.setBin('gui-popup', PANEL_SORT - 1)
+        else:
+            self.outerOutline.getPythonTag('fill').hide()
         self._buildChrome()
         self._buildLeftPanel()
         self._buildCenterPanel()
@@ -444,7 +450,7 @@ class BattleOverhaulUI(DirectObject):
         self.textures.append(tex)
         return tex
 
-    def _box(self, parent, half_x, half_z, fill, border, pos=(0, 0, 0), omit_edges=()):
+    def _box(self, parent, half_x, half_z, fill, border, pos=(0, 0, 0), omit_edges=(), outer=False):
         # Build the outline from separate edges so shared panel borders can be omitted.
         edge = 0.014
         shell = DirectFrame(parent=parent, relief=None, pos=pos)
@@ -452,6 +458,15 @@ class BattleOverhaulUI(DirectObject):
                            frameColor=fill if fill else (0.13, 0.15, 0.18, 0.94),
                            frameSize=(-half_x, half_x, -half_z, half_z))
         shell.setPythonTag('fill', fill)
+        if self.modern:
+            if outer:
+                fill['frameColor'] = ModernTT.PANEL_FILL
+                ModernTT.roundFrame(fill, radius=4)
+                shell.setPythonTag('modernOutline', ModernTT.outline(shell, fill['frameSize'], 0.006, color=ModernTT.PANEL_OUTLINE, radius=4))
+            else:
+                fill.hide()
+            shell.setBin('gui-popup', PANEL_SORT)
+            return shell
         sides = ('top', 'bottom', 'left', 'right')
         included = tuple(side for side in sides if side not in set(omit_edges))
         edge_frames = self._shellEdgeFrames(half_x, half_z, edge, included)
@@ -484,6 +499,13 @@ class BattleOverhaulUI(DirectObject):
         fill = shell.getPythonTag('fill') if shell.hasPythonTag('fill') else None
         if fill is not None:
             fill['frameSize'] = (-hx, hx, -hz, hz)
+        if self.modern and fill is not None:
+            if shell.hasPythonTag('modernOutline'):
+                ModernTT.roundFrame(fill, radius=4)
+                outline = shell.getPythonTag('modernOutline')
+                outline['frameSize'] = fill['frameSize']
+                outline['frameTexture'] = ModernTT.rounded(fill['frameSize'], 0.006, radius=4)
+            return
         edge = shell.getPythonTag('edgeThickness') if shell.hasPythonTag('edgeThickness') else 0.014
         sides = shell.getPythonTag('outlineSides') if shell.hasPythonTag('outlineSides') else ('top', 'bottom', 'left', 'right')
         frames = self._shellEdgeFrames(hx, hz, edge, sides)
@@ -531,6 +553,14 @@ class BattleOverhaulUI(DirectObject):
             self.cluster, 0.85, 0.42,
             (0.17, 0.19, 0.23, 0.96), (0.78, 0.82, 0.88, 1),
             pos=(0, 0, 0))
+        if self.modern:
+            self.centerDividers = [
+                DirectFrame(parent=self.cluster, relief=DGG.FLAT, state=DGG.DISABLED,
+                            frameColor=ModernTT.PANEL_OUTLINE)
+                for _ in range(2)
+            ]
+            for divider in self.centerDividers:
+                divider.setBin('gui-popup', PANEL_SORT - 1)
         self.gagTitle = DirectLabel(parent=self.centerPanel, relief=None, text='Gags',
                                     text_scale=0.045, text_fg=(0.82, 0.84, 0.88, 1), pos=(0, 0, 0.30))
         self.scroll = None
@@ -598,7 +628,7 @@ class BattleOverhaulUI(DirectObject):
                 text_scale=0.027 if compact else 0.020, text_fg=(0.08, 0.09, 0.11, 1),
                 text_align=TextNode.ACenter, textMayChange=1, pos=(0, 0, -0.026), **name_options)
             card.setPythonTag('cogName', name_label)
-            self._rim(card, 0.18, 0.052, color=(0.58, 0.62, 0.66, 1))
+            self._rim(card, 0.18, 0.052, color=(0.58, 0.62, 0.66, 1), modern_color=(0, 0, 0, 1))
             card.bind(DGG.ENTER, self._hoverGrow, [card])
             self.cogCards.append(card)
         self._markCogSelection()
@@ -657,11 +687,11 @@ class BattleOverhaulUI(DirectObject):
             b = DirectButton(
                 parent=self.rightPanel, relief=DGG.FLAT, text=name, text_scale=0.05,
                 text_align=TextNode.ACenter, text_pos=(0, -0.015),
-                text_fg=(1, 1, 1, 1), frameColor=(0.28, 0.40, 0.54, 1),
+                text_fg=(1, 1, 1, 1), frameColor=self.actionColor,
                 frameSize=(-0.13, 0.13, -0.055, 0.055),
                 pos=(-0.15 + col * 0.30, 0, 0.24 - row * 0.16), command=cmd)
             b.setBin('gui-popup', PANEL_SORT)
-            self._rim(b, 0.15, 0.055, color=(0.75, 0.82, 0.91, 1))
+            self._rim(b, 0.13 if self.modern else 0.15, 0.055, color=(0.75, 0.82, 0.91, 1), modern_color=ModernTT.BOOK_OUTLINE)
             b.bind(DGG.ENTER, self._showActionTip, [name])
             b.bind(DGG.EXIT, self._clearTooltip)
             b.bind(DGG.B1PRESS, self._actionPress, [name])
@@ -669,11 +699,11 @@ class BattleOverhaulUI(DirectObject):
             self.actionButtons.append(b)
         self.fireButton = DirectButton(
             parent=self.rightPanel, relief=DGG.FLAT, text='Fire', text_scale=0.045,
-            text_fg=(1, 1, 1, 1), frameColor=(0.28, 0.40, 0.54, 1),
+            text_fg=(1, 1, 1, 1), frameColor=self.actionColor,
             frameSize=(-0.15, 0.15, -0.055, 0.055), pos=(0, 0, -0.12),
             command=self._doFire)
         self.fireButton.setBin('gui-popup', PANEL_SORT)
-        self._rim(self.fireButton, 0.15, 0.055)
+        self._rim(self.fireButton, 0.15, 0.055, modern_color=(0.17, 0.19, 0.23, 1))
         self.fireButton.bind(DGG.ENTER, self._showActionTip, ['Fire'])
         self.fireButton.bind(DGG.EXIT, self._clearTooltip)
         self.fireButton.bind(DGG.B1PRESS, self._actionPress, ['Fire'])
@@ -701,6 +731,10 @@ class BattleOverhaulUI(DirectObject):
             command=self._undo)
         for widget in (self.confirmText, self.confirmCombo, self.confirmBtn, self.undoBtn):
             widget.setBin('gui-popup', PANEL_SORT + 2)
+        if self.modern:
+            self._rim(self.confirmBtn, 0.28, 0.055)
+            self.undoBtn['frameColor'] = (0.86, 0.45, 0.12, 1)
+            self._rim(self.undoBtn, 0.22, 0.05, modern_color=(0.48, 0.21, 0.06, 1))
         self.undoBtn.hide()
 
     def _buildDetailPanel(self):
@@ -725,24 +759,24 @@ class BattleOverhaulUI(DirectObject):
             pass
         self.gagTotalPanel = DirectFrame(
             parent=self.detailPanel, relief=DGG.FLAT,
-            frameColor=(0.17, 0.19, 0.23, 1),
+            frameColor=ModernTT.COUNT_OUTER if self.modern else (0.17, 0.19, 0.23, 1),
             frameSize=(-0.30, 0.30, -0.11, 0.11), pos=(0, 0, -0.54))
         self.gagTotalPanel.setBin('gui-popup', PANEL_SORT + 1)
         self._rim(self.gagTotalPanel, 0.30, 0.11, t=0.004,
-                  color=(0.78, 0.82, 0.88, 1))
+                  color=(0.78, 0.82, 0.88, 1), modern_color=ModernTT.PANEL_OUTLINE)
         self.gagTotalTitle = DirectLabel(
             parent=self.gagTotalPanel, relief=None, text='Total Gags',
-            text_scale=0.032, text_fg=(0.86, 0.88, 0.92, 1),
+            text_scale=0.032, text_fg=ModernTT.COUNT_TEXT if self.modern else (0.86, 0.88, 0.92, 1),
             text_align=TextNode.ACenter, pos=(0, 0, 0.054))
         self.gagTotalCountBox = DirectFrame(
             parent=self.gagTotalPanel, relief=DGG.FLAT,
-            frameColor=(1, 1, 1, 1),
+            frameColor=ModernTT.COUNT_INNER if self.modern else (1, 1, 1, 1),
             frameSize=(-0.16, 0.16, -0.035, 0.035), pos=(0, 0, -0.04))
         self._rim(self.gagTotalCountBox, 0.16, 0.035, t=0.003,
-                  color=(0.58, 0.62, 0.68, 1))
+                  color=(0.58, 0.62, 0.68, 1), modern_color=ModernTT.BOOK_OUTLINE)
         self.gagTotalCount = DirectLabel(
             parent=self.gagTotalCountBox, relief=None, text='0 / 0',
-            text_scale=0.030, text_fg=(0.12, 0.14, 0.18, 1),
+            text_scale=0.030, text_fg=ModernTT.COUNT_TEXT if self.modern else (0.12, 0.14, 0.18, 1),
             text_align=TextNode.ACenter, textMayChange=1, pos=(0, 0, -0.005))
         try:
             self.gagTotalTitle['text_font'] = ToontownGlobals.getInterfaceFont()
@@ -815,7 +849,7 @@ class BattleOverhaulUI(DirectObject):
             button = DirectButton(
                 parent=self.sosDialog, relief=DGG.FLAT, text=title,
                 text_scale=0.036, text_fg=(1, 1, 1, 1),
-                frameColor=(0.28, 0.40, 0.54, 1),
+                frameColor=self.actionColor,
                 frameSize=(-0.23, 0.23, -0.052, 0.052), pos=(x, 0, 0.40),
                 command=self._selectSosTab, extraArgs=[key])
             button.setBin('gui-popup', DIALOG_SORT + 2)
@@ -831,12 +865,12 @@ class BattleOverhaulUI(DirectObject):
             text_wordwrap=32, textMayChange=1, pos=(0, 0, 0))
         self.sosScrollUp = DirectButton(
             parent=self.sosListPanel, relief=DGG.FLAT, text='▲', text_scale=0.025,
-            text_fg=(1, 1, 1, 1), frameColor=(0.28, 0.40, 0.54, 1),
+            text_fg=(1, 1, 1, 1), frameColor=self.actionColor,
             frameSize=(-0.035, 0.035, -0.035, 0.035), pos=(0.66, 0, 0.25),
             command=self._scrollSos, extraArgs=[-1])
         self.sosScrollDown = DirectButton(
             parent=self.sosListPanel, relief=DGG.FLAT, text='▼', text_scale=0.025,
-            text_fg=(1, 1, 1, 1), frameColor=(0.28, 0.40, 0.54, 1),
+            text_fg=(1, 1, 1, 1), frameColor=self.actionColor,
             frameSize=(-0.035, 0.035, -0.035, 0.035), pos=(0.66, 0, -0.25),
             command=self._scrollSos, extraArgs=[1])
         self._rim(self.sosScrollUp, 0.035, 0.035, color=(0.75, 0.82, 0.91, 1))
@@ -844,12 +878,12 @@ class BattleOverhaulUI(DirectObject):
         self.sosCards = []
         self.sosBackButton = DirectButton(
             parent=self.sosDialog, relief=DGG.FLAT, text='Back', text_scale=0.04,
-            text_fg=(1, 1, 1, 1), frameColor=(0.28, 0.40, 0.54, 1),
+            text_fg=(1, 1, 1, 1), frameColor=self.actionColor,
             frameSize=(-0.24, 0.24, -0.06, 0.06), pos=(-0.30, 0, -0.52),
             command=self._closeSosChooser)
         self.sosConfirmButton = DirectButton(
             parent=self.sosDialog, relief=DGG.FLAT, text='Confirm', text_scale=0.04,
-            text_fg=(1, 1, 1, 1), frameColor=(0.28, 0.40, 0.54, 1),
+            text_fg=(1, 1, 1, 1), frameColor=self.actionColor,
             frameSize=(-0.24, 0.24, -0.06, 0.06), pos=(0.30, 0, -0.52),
             command=self._confirmSosChoice, state=DGG.DISABLED)
         self._rim(self.sosBackButton, 0.24, 0.06, color=(0.75, 0.82, 0.91, 1))
@@ -945,6 +979,11 @@ class BattleOverhaulUI(DirectObject):
         self.cluster.setScale(scale)
         self._size_shell(self.outerOutline, 0, (top + bottom) * 0.5, span * 0.5, (top - bottom) * 0.5)
         self._size_shell(self.centerPanel, gag_x, gag_z, gag_w * 0.5, hz)
+        if self.modern:
+            for divider, side in zip(self.centerDividers, (-1, 1)):
+                divider.setX(gag_x + side * gag_w * 0.5)
+                divider['frameSize'] = (-0.008, 0.008, bottom, top)
+                divider.hide() if stacked else divider.show()
         self._size_shell(self.rightPanel, action_x, act_z, action_w * 0.5, act_h)
         self._size_shell(self.detailPanel, detail_x, detail_z, detail_w * 0.5, detail_h)
         detail_text_scale = 0.050 if compact else 0.038 * min(ui_scale, 1.3)
@@ -958,12 +997,12 @@ class BattleOverhaulUI(DirectObject):
             total_hz = 0.11
             self.gagTotalPanel.setPos(0.55 if stacked else 0, 0, 0 if stacked else -act_h + 0.145)
             self.gagTotalPanel['frameSize'] = (-total_hx, total_hx, -total_hz, total_hz)
-            self._rim(self.gagTotalPanel, total_hx, total_hz, t=border, color=border_color)
+            self._rim(self.gagTotalPanel, total_hx, total_hz, t=border, color=border_color, modern_color=ModernTT.PANEL_OUTLINE)
             count_hx = min(0.16, total_hx - 0.06)
             if getattr(self, 'gagTotalCountBox', None) is not None:
                 self.gagTotalCountBox['frameSize'] = (-count_hx, count_hx, -0.035, 0.035)
                 self._rim(self.gagTotalCountBox, count_hx, 0.035, t=0.003,
-                          color=(0.58, 0.62, 0.68, 1))
+                          color=(0.58, 0.62, 0.68, 1), modern_color=ModernTT.BOOK_OUTLINE)
         if getattr(self, 'leftPanel', None) is not None:
             self._size_shell(self.leftPanel, gag_x, team_z, gag_w * 0.5, team_h * 0.5)
         if getattr(self, 'gagRows', None) is not None:
@@ -991,6 +1030,8 @@ class BattleOverhaulUI(DirectObject):
         if getattr(self, 'cogPanel', None) is not None and getattr(self, 'centerPanel', None) is not None:
             self.cogPanel.setPos(self.centerPanel.getX(), 0, cog_z)
             self.cogPanel['frameSize'] = (-gag_w * 0.5, gag_w * 0.5, -cog_h * 0.5, cog_h * 0.5)
+            if self.modern:
+                self.cogPanel['relief'] = None
         x = 0.16 if compact and ui_scale > 1 else 0.18
         slots = ([(0.31 * i, 0.035) for i in range(-2, 3)] if stacked else
                  [(-x, 0.24), (x, 0.24), (-x, 0.06), (x, 0.06), (0, -0.12)])
@@ -1003,7 +1044,7 @@ class BattleOverhaulUI(DirectObject):
             button.setPos(bx, 0, bz)
             button['text_scale'] = 0.048 * button_text
             button['frameSize'] = (-action_half, action_half, -0.055, 0.055)
-            self._rim(button, action_half, 0.055)
+            self._rim(button, action_half, 0.055, modern_color=ModernTT.BOOK_OUTLINE)
         self.confirmFrame.setPos(0.48 if stacked else 0, 0, 0.005 if stacked else -0.32)
         self.confirmText.setPos(-0.82 if stacked else 0, 0, -0.075 if stacked else 0.09)
         self.confirmCombo.setPos(-0.82 if stacked else 0, 0, -0.158 if stacked else -0.012)
@@ -1038,10 +1079,15 @@ class BattleOverhaulUI(DirectObject):
             self.teamList.show()
         self._layoutSosChooser()
 
-    def _rim(self, node, hx, hz, t=0.004, color=(0.86, 0.88, 0.92, 1), sides=None):
+    def _rim(self, node, hx, hz, t=0.004, color=(0.86, 0.88, 0.92, 1), sides=None, modern_color=ModernTT.OUTLINE):
         old = node.getPythonTag('rimNodes') if node.hasPythonTag('rimNodes') else []
         for edge in old:
             edge.destroy()
+        if self.modern:
+            if node['relief'] is not None:
+                ModernTT.roundFrame(node)
+            node.setPythonTag('rimNodes', [ModernTT.outline(node, (-hx, hx, -hz, hz), t, color=modern_color)])
+            return
         specs = {
             'top': (-hx, hx, hz - t, hz),
             'bottom': (-hx, hx, -hz, -hz + t),
@@ -1157,10 +1203,7 @@ class BattleOverhaulUI(DirectObject):
             return
         self.timerLabel['text'] = 'Turn %ss' % whole
         if getattr(self, 'confirmBtn', None) is not None and self.visible:
-            if whole == 0:
-                self._refreshConfirm()
-            else:
-                self.confirmBtn['text'] = 'Confirm %ss' % whole
+            self._refreshConfirm()
         if 0 < whole <= 5:
             self.timerLabel['text_fg'] = (1, 0.35, 0.3, 1)
             self._startPulse(self.timerLabel)
@@ -1182,7 +1225,7 @@ class BattleOverhaulUI(DirectObject):
         if seconds <= 0:
             self.undoLeft.pop(toonId, None)
         else:
-            self.undoLeft[toonId] = seconds
+            self.undoLeft[toonId] = globalClock.getRealTime() + seconds
         if self.undoTask:
             taskMgr.remove(self.undoTask)
             self.undoTask = None
@@ -1195,8 +1238,7 @@ class BattleOverhaulUI(DirectObject):
     def _tickUndo(self, task):
         done = []
         for toonId in list(self.undoLeft):
-            self.undoLeft[toonId] = max(0.0, self.undoLeft[toonId] - 0.1)
-            if self.undoLeft[toonId] <= 0:
+            if self.undoLeft[toonId] <= globalClock.getRealTime():
                 done.append(toonId)
         for toonId in done:
             self.undoLeft.pop(toonId, None)
@@ -1205,7 +1247,7 @@ class BattleOverhaulUI(DirectObject):
             if localId in done:
                 self._refreshConfirm()
             elif self.locked and localId in self.undoLeft:
-                label = 'Undo %ss' % int(self.undoLeft[localId] + 0.999)
+                label = 'Undo %ss' % self._undoSeconds(localId)
                 if self.undoBtn['text'] != label:
                     self.undoBtn['text'] = label
         if not self.undoLeft:
@@ -1265,11 +1307,12 @@ class BattleOverhaulUI(DirectObject):
             i = len(self.teammatePanels)
             frame = DirectFrame(parent=self.teamList, relief=None, pos=(0, 0, 0))
             headBox = DirectButton(
-                parent=frame, relief=DGG.FLAT, frameColor=(0.45, 0.48, 0.52, 1),
+                parent=frame, relief=DGG.FLAT,
+                frameColor=(1, 1, 1, 1) if self.modern else (0.45, 0.48, 0.52, 1),
                 frameSize=(-0.055, 0.055, -0.055, 0.055),
                 pos=(0, 0, 0.02),
                 command=self._pickToonIcon, extraArgs=[i])
-            self._rim(headBox, 0.055, 0.055)
+            self._rim(headBox, 0.055, 0.055, modern_color=ModernTT.BOOK_OUTLINE)
             headBox.bind(DGG.ENTER, self._hoverGrow, [headBox])
             name = DirectLabel(parent=frame, relief=None, text='', text_scale=0.028,
                                text_align=TextNode.ACenter, text_fg=(1, 1, 1, 1),
@@ -1282,10 +1325,10 @@ class BattleOverhaulUI(DirectObject):
                                 pos=(0, 0, -0.105), textMayChange=1)
             gagIcon = DirectFrame(parent=frame, relief=DGG.FLAT, frameColor=(0.24, 0.27, 0.33, 1),
                                   frameSize=(-0.043, 0.043, -0.037, 0.037), pos=(0.108, 0, 0.035))
-            self._rim(gagIcon, 0.043, 0.037)
+            self._rim(gagIcon, 0.043, 0.037, modern_color=ModernTT.BOOK_OUTLINE)
             target = DirectLabel(parent=frame, relief=None, text='', textMayChange=1,
                                  text_scale=0.021, text_wordwrap=11, text_align=TextNode.ACenter,
-                                 text_fg=(0.90, 0.94, 1, 1), pos=(0.108, 0, -0.025))
+                                 text_fg=(0.90, 0.94, 1, 1), pos=(0.108, 0, -0.026))
             self.teammatePanels.append({
                 'frame': frame, 'headBox': headBox, 'name': name, 'laff': laff,
                 'state': state, 'headFor': None, 'gagIcon': gagIcon,
@@ -1334,7 +1377,7 @@ class BattleOverhaulUI(DirectObject):
         return track, level, -1
 
     def _syncGagPreview(self):
-        if self.battle is None or self.locked or self.tb.fsm.getCurrentState().getName() != 'Attack':
+        if self.battle is None or self.locked or self.turnTime == 0 or self.tb.fsm.getCurrentState().getName() != 'Attack':
             return
         value = self._gagPreview()
         if value != self.sentGagPreview:
@@ -1371,6 +1414,13 @@ class BattleOverhaulUI(DirectObject):
                 model.setScale(self._gagGeomScale(model, 0.057))
             panel['gagModel'] = model
             panel['gagFor'] = (track, level)
+        if track != TBG.HEAL_TRACK:
+            cogIds = [suit.doId for suit in self.suits if suit is not None][:4]
+            cells = self._cogTargetCells(cogIds, target, TBG.isGroup(track, level))
+            label['text'] = ' '.join(cells)
+            label['text_fg'] = (1, 0.92, 0.55, 1)
+            return
+        label['text_fg'] = (0.90, 0.94, 1, 1)
         if TBG.isGroup(track, level):
             label['text'] = 'Other Toons' if track == TBG.HEAL_TRACK else 'All Cogs'
         else:
@@ -1378,6 +1428,10 @@ class BattleOverhaulUI(DirectObject):
             targetIndex = next((i for i, av in enumerate(pool) if av is not None and av.doId == target), None)
             label['text'] = ('To ' + self._combatantName(pool, targetIndex)
                              if targetIndex is not None else 'Pick target')
+
+    @staticmethod
+    def _cogTargetCells(cogIds, target, group):
+        return ['x' if group or cogId == target else '-' for cogId in cogIds]
 
     def _combatantName(self, pool, index):
         name = pool[index].getName()
@@ -1525,13 +1579,14 @@ class BattleOverhaulUI(DirectObject):
                         text_scale=0.065 if compact else 0.032 * min(self.uiTextScale, 1.38), text_align=TextNode.ACenter,
                         text_fg=(1, 1, 1, 1), text_font=font,
                         pos=(0, 0, -0.021 if compact else -0.01))
-            self._rim(nameBox, name_w * 0.5, name_hz, t=rim_t)
+            if not self.modern:
+                self._rim(nameBox, name_w * 0.5, name_hz, t=rim_t)
             if earned < 0:
                 DirectLabel(parent=row, relief=None, text='locked',
                             text_scale=0.061 if compact else 0.036 * min(self.uiTextScale, 1.38), text_align=TextNode.ACenter,
                             text_fg=(1, 1, 1, 1), text_font=font,
                             pos=(0, 0, -0.021 if compact else -0.012))
-            self._rim(row, half, row_hz)
+            self._rim(row, half, row_hz, modern_color=ModernTT.PANEL_OUTLINE)
             buttons = []
             for n, level in enumerate(levels):
                 node = None
@@ -1553,7 +1608,7 @@ class BattleOverhaulUI(DirectObject):
                     pos=(icon_x0 + n * step, 0, 0),
                     command=self._selectGag, extraArgs=[track, level])
                 b.setBin('gui-popup', PANEL_SORT)
-                self._rim(b, icon_hx, icon_hz, t=rim_t)
+                self._rim(b, icon_hx, icon_hz, t=rim_t, modern_color=ModernTT.BOOK_OUTLINE)
                 if qty <= 0:
                     b.setColorScale(0.45, 0.45, 0.45, 1)
                 b.bind(DGG.ENTER, self._showGagTip, [track, level])
@@ -1605,7 +1660,8 @@ class BattleOverhaulUI(DirectObject):
                 mark = button.getPythonTag('sel') if button.hasPythonTag('sel') else None
                 on = selected == (track, level)
                 button.setScale(1.0)
-                button['frameColor'] = (0.95, 0.78, 0.28, 0.85) if on else (0.45, 0.48, 0.52, 0.62)
+                idle = self.actionColor if self.modern else (0.45, 0.48, 0.52, 0.62)
+                button['frameColor'] = (0.95, 0.78, 0.28, 1 if self.locked else 0.85) if on else idle
                 if mark is not None:
                     mark.hide()
 
@@ -1898,7 +1954,8 @@ class BattleOverhaulUI(DirectObject):
                 name['text_fg'] = (0.05, 0.06, 0.08, 1)
             self._rim(
                 card, 0.18, 0.052, t=0.008 if index == chosen else 0.004,
-                color=(0.36, 0.41, 0.47, 1) if index == chosen else (0.62, 0.66, 0.70, 1))
+                color=(0.36, 0.41, 0.47, 1) if index == chosen else (0.62, 0.66, 0.70, 1),
+                modern_color=(0.58, 0.40, 0.02, 1) if index == chosen else (0, 0, 0, 1))
 
     def _markToonSelection(self):
         chosen = None
@@ -1908,18 +1965,25 @@ class BattleOverhaulUI(DirectObject):
             box = panel.get('headBox')
             if box is None:
                 continue
-            box['frameColor'] = (0.95, 0.78, 0.28, 1) if i == chosen else (0.45, 0.48, 0.52, 1)
+            idle = (1, 1, 1, 1) if self.modern else (0.45, 0.48, 0.52, 1)
+            box['frameColor'] = (0.95, 0.78, 0.28, 1) if i == chosen else idle
 
     def _overlayYou(self):
         label = getattr(self, 'youLabel', None)
         if label is not None:
             label.hide()
 
+    def _tintButtonOutline(self, button, enabledColor, enabled):
+        if self.modern:
+            button.getPythonTag('rimNodes')[0]['frameColor'] = (
+                enabledColor if enabled else (0.17, 0.19, 0.23, 1))
+
     def _refreshBlockButton(self):
         if len(self.actionButtons) < 3:
             return
         button = self.actionButtons[2]
         left = base.localAvatar.getBlockCooldown()
+        self._tintButtonOutline(button, ModernTT.BOOK_OUTLINE, left <= 0)
         button['text_align'] = TextNode.ACenter
         if left > 0:
             button['text'] = 'Block %s' % left
@@ -1931,11 +1995,11 @@ class BattleOverhaulUI(DirectObject):
             button['text'] = 'Block'
             button['text_scale'] = 0.05
             button['text_pos'] = (0, -0.015)
-            button['frameColor'] = (0.28, 0.40, 0.54, 1)
+            button['frameColor'] = self.actionColor
             button['state'] = DGG.NORMAL
 
     def _chooseBlock(self):
-        if self._swallowLongPress() or self.locked:
+        if self._swallowLongPress() or self.locked or self.turnTime == 0:
             return
         if base.localAvatar.getBlockCooldown() > 0:
             self._notify('Block is cooling down.')
@@ -1947,17 +2011,15 @@ class BattleOverhaulUI(DirectObject):
         self._refreshConfirm()
 
     def _choosePass(self):
-        if self._swallowLongPress() or self.locked:
+        if self._swallowLongPress() or self.locked or self.turnTime == 0:
             return
         self._pop(self.actionButtons[3])
         self.pending = {'mode': 'pass'}
         self._restoreDetails()
-        # Passing is a complete action, so submit it on this click. The server
-        # still opens the normal undo window through ConfirmPass.
-        self._confirmPending()
+        self._refreshConfirm()
 
     def _askRun(self):
-        if self._swallowLongPress() or self.locked:
+        if self._swallowLongPress() or self.locked or self.turnTime == 0:
             return
         self._play('pop')
         self._pop(self.actionButtons[0])
@@ -1979,7 +2041,7 @@ class BattleOverhaulUI(DirectObject):
         self.conceal()
 
     def _doFire(self):
-        if self._swallowLongPress() or self.locked:
+        if self._swallowLongPress() or self.locked or self.turnTime == 0:
             return
         if self.fireButton['state'] != DGG.NORMAL:
             return
@@ -1994,7 +2056,7 @@ class BattleOverhaulUI(DirectObject):
             self._notify('Fire is not available.')
 
     def _toggleSos(self):
-        if self._swallowLongPress() or self.locked:
+        if self._swallowLongPress() or self.locked or self.turnTime == 0:
             return
         self._play('pop')
         self.sosOpen = True
@@ -2174,7 +2236,7 @@ class BattleOverhaulUI(DirectObject):
             title = {'friends': 'Friends', 'doodles': 'Doodles', 'cards': 'SOS Cards'}[key]
             enabled = bool(self.sosOptions.get(key))
             button['state'] = DGG.NORMAL if enabled else DGG.DISABLED
-            button['frameColor'] = (0.28, 0.40, 0.54, 1) if enabled else (0.48, 0.50, 0.54, 1)
+            button['frameColor'] = self.actionColor if enabled else (0.48, 0.50, 0.54, 1)
             button['text_fg'] = (1, 1, 1, 1) if enabled else (0.78, 0.79, 0.81, 1)
             button['text'] = title
             self._rim(
@@ -2216,7 +2278,7 @@ class BattleOverhaulUI(DirectObject):
         self.sosScrollDown['state'] = DGG.NORMAL if has_more and self.sosOffset < len(rows) - 4 else DGG.DISABLED
         for button in (self.sosScrollUp, self.sosScrollDown):
             enabled = button['state'] == DGG.NORMAL
-            button['frameColor'] = (0.28, 0.40, 0.54, 1) if enabled else (0.62, 0.64, 0.67, 1)
+            button['frameColor'] = self.actionColor if enabled else (0.62, 0.64, 0.67, 1)
             button['text_fg'] = (1, 1, 1, 1) if enabled else (0.82, 0.83, 0.84, 1)
             self._rim(button, 0.035, 0.035, color=(0.75, 0.82, 0.91, 1))
         selected = any(entry['key'] == self.sosSelection for entry in rows)
@@ -2249,7 +2311,6 @@ class BattleOverhaulUI(DirectObject):
         self._closeSosChooser(play=False, restore_target=False)
         self._restoreDetails()
         self._refreshConfirm()
-        self._confirmPending()
 
     def _refreshFire(self):
         slips = 0
@@ -2261,7 +2322,8 @@ class BattleOverhaulUI(DirectObject):
         self.fireButton['text'] = 'Fire %s' % slips if slips else 'Fire'
         available = slips > 0
         self.fireButton['state'] = DGG.NORMAL if available else DGG.DISABLED
-        self.fireButton['frameColor'] = ((0.28, 0.40, 0.54, 1) if available
+        self._tintButtonOutline(self.fireButton, ModernTT.BOOK_OUTLINE, available)
+        self.fireButton['frameColor'] = (self.actionColor if available
                                          else (0.30, 0.32, 0.36, 1))
         self.fireButton['text_fg'] = (1, 1, 1, 1) if available else (0.72, 0.74, 0.78, 1)
 
@@ -2273,18 +2335,32 @@ class BattleOverhaulUI(DirectObject):
         self.confirmCombo['text'] = combo
         turn = self.turnTime
         localId = base.localAvatar.doId
-        undoing = self.locked and self.undoLeft.get(localId, 0) > 0
+        mode = self.pending.get('mode', '') if self.pending else ''
+        for button, action in zip(self.actionButtons, ('run', 'sos', 'block', 'pass')):
+            selected = mode == action or (action == 'sos' and mode.startswith('sos_'))
+            if selected:
+                button['frameColor'] = (0.95, 0.78, 0.28, 1 if self.locked else 0.85)
+            elif button['state'] == DGG.NORMAL:
+                button['frameColor'] = self.actionColor
+        self._restyleGags()
+        undoing = self.locked and self._localUndoOpen()
         ready = self._confirmReady()
         if undoing:
             self.confirmBtn.hide()
             self.undoBtn.show()
-            self.undoBtn['text'] = 'Undo %ss' % int(self.undoLeft[localId] + 0.999)
+            self.undoBtn['text'] = 'Undo %ss' % self._undoSeconds(localId)
         else:
             self.undoBtn.hide()
             self.confirmBtn.show()
-            self.confirmBtn['text'] = 'Confirm %ss' % turn if turn is not None else 'Confirm'
+            caption = 'Locked in' if self.locked else 'Confirm'
+            if turn == 0 and not self.locked:
+                self.confirmBtn['text'] = 'Turn ended'
+            else:
+                self.confirmBtn['text'] = '%s %ss' % (caption, turn) if turn is not None else caption
             self.confirmBtn['state'] = DGG.NORMAL if ready else DGG.DISABLED
-            self.confirmBtn['frameColor'] = (0.18, 0.58, 0.28, 1) if ready else (0.30, 0.32, 0.36, 1)
+            ready_color = (0.18, 0.58, 0.28, 1)
+            self._tintButtonOutline(self.confirmBtn, (0.08, 0.29, 0.15, 1), ready)
+            self.confirmBtn['frameColor'] = ready_color if ready else (0.30, 0.32, 0.36, 1)
             self.confirmBtn['text_fg'] = (1, 1, 1, 1) if ready else (0.75, 0.75, 0.75, 1)
         if self.sosOpen or self.runOpen:
             self.confirmFrame.hide()
@@ -2575,7 +2651,11 @@ class BattleOverhaulUI(DirectObject):
         self._refreshConfirm()
 
     def _localUndoOpen(self):
-        return self.undoLeft.get(base.localAvatar.doId, 0) > 0
+        return self.locked and self._undoSeconds(base.localAvatar.doId) > 0
+
+    def _undoSeconds(self, toonId):
+        seconds = max(0, ceil(self.undoLeft.get(toonId, 0) - globalClock.getRealTime()))
+        return seconds if self.turnTime is None else min(seconds, self.turnTime)
 
     def _pendingStillValid(self):
         if not self.pending or self.pending.get('mode') != 'gag':
