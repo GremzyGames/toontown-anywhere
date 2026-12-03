@@ -31,8 +31,17 @@ class InventoryPage(ShtikerPage.ShtikerPage):
          0.1), borderWidth=(0.025, 0.025), scale=1.1, frameColor=(0.4, 0.6, 0.4, 1), barColor=(0.9, 1, 0.7, 1), text='0/0', text_scale=0.15, text_fg=(1, 1, 1, 1), text_align=TextNode.ACenter, text_pos=(0, -0.22))
         self.trackProgress.hide()
         jarGui = loader.loadModel('phase_3.5/models/gui/jar_gui')
-        self.moneyDisplay = DirectLabel(parent=self, relief=None, pos=(0.55, 0, -0.5), scale=0.8, text=str(base.localAvatar.getMoney()), text_scale=0.18, text_fg=(0.95, 0.95, 0, 1), text_shadow=(0, 0, 0, 1), text_pos=(0, -0.1, 0), image=jarGui.find('**/Jar'), text_font=ToontownGlobals.getSignFont())
+        self.moneyDisplay = DirectLabel(parent=self, relief=None, pos=(0.425, 0, -0.49), scale=0.48, text=str(base.localAvatar.getMoney()), text_scale=0.17, text_fg=(0.95, 0.95, 0, 1), text_shadow=(0, 0, 0, 1), text_pos=(0, -0.1, 0), image=jarGui.find('**/Jar'), text_font=ToontownGlobals.getSignFont())
         jarGui.removeNode()
+        bankModel = loader.loadModel('phase_5.5/models/estate/jellybeanBank.bam')
+        bankModel.setDepthWrite(1)
+        bankModel.setDepthTest(1)
+        beans = bankModel.find('**/jellybeans')
+        if not beans.isEmpty():
+            beans.setDepthWrite(0)
+            beans.setDepthTest(0)
+        self.bankDisplay = DirectLabel(parent=self, relief=None, pos=(0.695, 0, -0.49), scale=0.50, text=str(base.localAvatar.getBankMoney()), text_scale=0.15, text_fg=(0.95, 0.95, 0, 1), text_shadow=(0, 0, 0, 1), text_pos=(0, -0.09, 0), geom=bankModel, geom_scale=0.054, geom_pos=(0, 10, -0.22), geom_hpr=(0, 0, 0), text_font=ToontownGlobals.getSignFont())
+        bankModel.removeNode()
         return
 
     def unload(self):
@@ -41,6 +50,9 @@ class InventoryPage(ShtikerPage.ShtikerPage):
 
     def __moneyChange(self, money):
         self.moneyDisplay['text'] = str(money)
+
+    def __bankMoneyChange(self, bankMoney):
+        self.bankDisplay['text'] = str(bankMoney)
 
     def _styleLowerPanels(self):
         modern = ModernTT.enabled()
@@ -66,11 +78,13 @@ class InventoryPage(ShtikerPage.ShtikerPage):
         base.localAvatar.inventory.show()
         base.localAvatar.inventory.reparentTo(self)
         self.moneyDisplay['text'] = str(base.localAvatar.getMoney())
+        self.bankDisplay['text'] = str(base.localAvatar.getBankMoney())
         self.accept('enterBookDelete', self.enterDeleteMode)
         self.accept('exitBookDelete', self.exitDeleteMode)
         self.accept('enterTrackFrame', self.updateTrackInfo)
         self.accept('exitTrackFrame', self.clearTrackInfo)
         self.accept(localAvatar.uniqueName('moneyChange'), self.__moneyChange)
+        self.accept(localAvatar.uniqueName('bankMoneyChange'), self.__bankMoneyChange)
 
     def exit(self):
         ShtikerPage.ShtikerPage.exit(self)
@@ -80,6 +94,7 @@ class InventoryPage(ShtikerPage.ShtikerPage):
         self.ignore('enterTrackFrame')
         self.ignore('exitTrackFrame')
         self.ignore(localAvatar.uniqueName('moneyChange'))
+        self.ignore(localAvatar.uniqueName('bankMoneyChange'))
         self.makePageWhite(None)
         base.localAvatar.inventory.hide()
         base.localAvatar.inventory.reparentTo(hidden)
@@ -164,9 +179,11 @@ class InventoryPage(ShtikerPage.ShtikerPage):
         base.localAvatar.inventory.show()
         base.localAvatar.inventory.reparentTo(self)
         self.moneyDisplay['text'] = str(base.localAvatar.getMoney())
+        self.bankDisplay['text'] = str(base.localAvatar.getBankMoney())
         self.accept('enterTrackFrame', self.updateTrackInfo)
         self.accept('exitTrackFrame', self.clearTrackInfo)
         self.accept(localAvatar.uniqueName('moneyChange'), self.__moneyChange)
+        self.accept(localAvatar.uniqueName('bankMoneyChange'), self.__bankMoneyChange)
         self.reparentTo(aspect2d)
         self._fitQuickGags()
         self.accept('tta-ui-size-changed', self._fitQuickGags)
@@ -184,6 +201,7 @@ class InventoryPage(ShtikerPage.ShtikerPage):
         self.ignore('enterTrackFrame')
         self.ignore('exitTrackFrame')
         self.ignore(localAvatar.uniqueName('moneyChange'))
+        self.ignore(localAvatar.uniqueName('bankMoneyChange'))
         base.localAvatar.inventory.hide()
         base.localAvatar.inventory.reparentTo(hidden)
         self.ignore('tta-ui-size-changed')
