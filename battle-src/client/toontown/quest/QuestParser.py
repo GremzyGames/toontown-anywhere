@@ -895,8 +895,7 @@ class NPCMoviePlayer(DirectObject.DirectObject):
         return Func(self.toon.laffMeter.obscure, val)
 
     def _startingTracks(self):
-        saved = self.toon.getChosenTracks()
-        return saved if len(saved) >= 2 else getattr(self.toon, 'ttaStartingSelection', ())
+        return getattr(self.toon, 'ttaStartingSelection', ()) or self.toon.getChosenTracks()
 
     def _mapTrack(self, track):
         # The tutorial script uses the names of the two original prop slots.
@@ -1102,21 +1101,16 @@ class NPCMoviePlayer(DirectObject.DirectObject):
         doneEvent = self.uniqueId + '-trackSelectionDone'
 
         def runSelection():
-            saved = self.toon.getChosenTracks()
-            tracks = list(saved[:numToPick]) if len(saved) >= numToPick else None
             from toontown.quest.TrackSelectionGui import TrackSelectionGui
-            offered = tracks if tracks else range(ToontownBattleGlobals.NUM_GAG_TRACKS)
-            self.trackSelectionGui = TrackSelectionGui(offered, numToPick, doneEvent=doneEvent)
-            if tracks:
-                for track in tracks:
-                    self.trackSelectionGui.toggle(track)
+            offered = list(range(ToontownBattleGlobals.NUM_GAG_TRACKS))
+            self.trackSelectionGui = TrackSelectionGui(offered, numToPick, mode='start', doneEvent=doneEvent)
 
         def onDone(tracks):
             gui = getattr(self, 'trackSelectionGui', None)
             if gui:
                 gui.destroy()
                 self.trackSelectionGui = None
-            if tracks and len(tracks) == numToPick and not self.toon.getChosenTracks():
+            if tracks and len(tracks) == numToPick:
                 self.toon.ttaStartingSelection = list(tracks)
                 self.toon.sendUpdate('chooseStartingTracks', [list(tracks)])
             messenger.send('doneTrackSelection')

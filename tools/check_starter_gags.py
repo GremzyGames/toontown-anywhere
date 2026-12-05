@@ -75,7 +75,8 @@ def main():
     assert unchosen.inventory.numItem(g.THROW_TRACK, 0) == 1
     assert unchosen.inventory.numItem(g.SQUIRT_TRACK, 0) == 1
     tested = 0
-    for tracks in permutations(range(g.NUM_GAG_TRACKS), 2):
+    pairs = list(permutations(range(g.NUM_GAG_TRACKS), 2))
+    for tracks in pairs:
         toon = Starter()
         assert not toon.fixTrackAccess() and not toon.getChosenTracks()
         toon.chooseStartingTracks(list(tracks))
@@ -110,6 +111,13 @@ def main():
             assert inv.addItem(track, 0) == inv.getMax(track, 0)
         for track in set(range(g.NUM_GAG_TRACKS)) - set(tracks):
             assert inv.addItem(track, 0) == 0
+        for old_pair in pairs:
+            reentered = Starter()
+            reentered.setChosenTracks(old_pair)
+            reentered.grantStartingGags()
+            reentered.chooseStartingTracks(list(tracks))
+            assert reentered.getChosenTracks() == list(tracks)
+            assert [reentered.inventory.numItem(t, 0) for t in range(g.NUM_GAG_TRACKS)] == expected
         tested += 1
     legacy = Starter()
     legacy.tutorialAck = 1

@@ -1854,8 +1854,8 @@ class DistributedToonAI(DistributedPlayerAI.DistributedPlayerAI, DistributedSmoo
         self.d_setInventory(self.inventory.makeNetString())
 
     def chooseStartingTracks(self, chosen):
-        # Only a saved choice closes the picker during the tutorial.
-        if self.getTutorialAck() or self.getChosenTracks():
+        # A reconnect creates a new Toon instance and reopens the tutorial picker.
+        if self.getTutorialAck() or getattr(self, 'starterChoiceMadeThisSession', False):
             self.notify.warning('chooseStartingTracks: starter choice is closed')
             return
         if not isinstance(chosen, (list, tuple)) or len(chosen) != 2:
@@ -1869,6 +1869,7 @@ class DistributedToonAI(DistributedPlayerAI.DistributedPlayerAI, DistributedSmoo
         # and display the chosen gags (setChosenTracks alone doesn't do this).
         self.b_setTrackAccess(self.trackArray)
         self.grantStartingGags()
+        self.starterChoiceMadeThisSession = True
 
     def chooseUnlockedTrack(self, track):
         # Track unlocks are awarded by the training quest and its NPC.
