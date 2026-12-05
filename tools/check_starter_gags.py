@@ -9,7 +9,7 @@ from toontown.toon.InventoryBase import InventoryBase
 from toontown.toonbase import ToontownBattleGlobals as g, ToontownGlobals
 
 source = Path('toontown/toon/DistributedToonAI.py')
-methods = {'chooseStartingTracks', 'setChosenTracks', 'setBlockCooldown',
+methods = {'chooseStartingTracks', 'grantStartingGags', 'setChosenTracks', 'setBlockCooldown',
            'getBlockCooldown', 'b_setBlockCooldown', 'getChosenTracks', 'fixTrackAccess'}
 tree = ast.parse(source.read_text(encoding='utf-8'))
 toon_ai = next(node for node in tree.body if isinstance(node, ast.ClassDef)
@@ -23,6 +23,7 @@ exec(compile(selected, str(source), 'exec'), namespace)
 
 class Starter:
     chooseStartingTracks = namespace['chooseStartingTracks']
+    grantStartingGags = namespace['grantStartingGags']
     setChosenTracks = namespace['setChosenTracks']
     b_setBlockCooldown = namespace['b_setBlockCooldown']
     getBlockCooldown = namespace['getBlockCooldown']
@@ -68,6 +69,11 @@ class Starter:
 
 
 def main():
+    unchosen = Starter()
+    unchosen.grantStartingGags()
+    assert not unchosen.getChosenTracks()
+    assert unchosen.inventory.numItem(g.THROW_TRACK, 0) == 1
+    assert unchosen.inventory.numItem(g.SQUIRT_TRACK, 0) == 1
     tested = 0
     for tracks in permutations(range(g.NUM_GAG_TRACKS), 2):
         toon = Starter()
@@ -75,11 +81,25 @@ def main():
         toon.chooseStartingTracks(list(tracks))
         inv = toon.inventory
         expected = [int(t in tracks) for t in range(g.NUM_GAG_TRACKS)]
+        if g.HEAL_TRACK in tracks:
+            for track in (g.THROW_TRACK, g.SQUIRT_TRACK, g.SOUND_TRACK):
+                if track in tracks:
+                    expected[track] = 2
         assert [inv.numItem(t, 0) for t in range(g.NUM_GAG_TRACKS)] == expected, tracks
+        reentered = Starter()
+        reentered.setChosenTracks(list(tracks))
+        reentered.grantStartingGags()
+        assert reentered.inventory.inventory == inv.inventory
         restored = InventoryBase(toon, inv.makeNetString())
         assert restored.inventory == inv.inventory
-        toon.chooseStartingTracks(list(reversed(tracks)))
-        assert inv.totalProps == 2 and toon.chosenTracks == list(tracks)
+        # A repeat request must neither reset the bag nor change the saved pair.
+        inv.useItem(tracks[0], 0)
+        inventory_after_use = inv.makeNetString()
+        other_tracks = [track for track in range(g.NUM_GAG_TRACKS) if track not in tracks]
+        for retry in (list(tracks), list(reversed(tracks)), other_tracks[:2]):
+            toon.chooseStartingTracks(retry)
+            assert inv.makeNetString() == inventory_after_use
+            assert toon.chosenTracks == list(tracks)
         for track in tracks:
             proposed = deepcopy(inv.inventory)
             proposed[track][0] = inv.getMax(track, 0)

@@ -6,7 +6,6 @@ from direct.directnotify import DirectNotifyGlobal
 from toontown.building import TutorialBuildingAI
 from toontown.building import TutorialHQBuildingAI
 from . import SuitPlannerTutorialAI
-from toontown.toonbase import ToontownBattleGlobals
 from toontown.toon import NPCToons
 from toontown.ai import BlackCatHolidayMgrAI
 from toontown.ai import DistributedBlackCatMgrAI
@@ -94,13 +93,7 @@ class TutorialManagerAI(DistributedObjectAI.DistributedObjectAI):
             av.d_setExperience(av.experience.makeNetString())
             # Starting gags come from the player's chosen tracks when available;
             # fall back to Throw+Squirt for characters with no saved choice yet.
-            av.inventory.zeroInv()
-            starting = av.getChosenTracks()
-            if not starting or len(starting) != 2:
-                starting = [ToontownBattleGlobals.THROW_TRACK, ToontownBattleGlobals.SQUIRT_TRACK]
-            for track in starting:
-                av.inventory.addItem(track, 0)
-            av.d_setInventory(av.inventory.makeNetString())
+            av.grantStartingGags()
             # No cogs defeated
             av.b_setCogStatus([1] * 32)
             av.b_setCogCount([0] * 32)

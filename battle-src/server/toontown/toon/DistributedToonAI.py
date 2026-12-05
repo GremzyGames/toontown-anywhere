@@ -1841,8 +1841,20 @@ class DistributedToonAI(DistributedPlayerAI.DistributedPlayerAI, DistributedSmoo
     def getChosenTracks(self):
         return getattr(self, 'chosenTracks', []) or []
 
+    def grantStartingGags(self):
+        gag = ToontownBattleGlobals
+        chosen = self.getChosenTracks()
+        if len(chosen) != 2:
+            chosen = [gag.THROW_TRACK, gag.SQUIRT_TRACK]
+        self.inventory.zeroInv()
+        for track in chosen:
+            self.inventory.addItem(track, 0)
+            if gag.HEAL_TRACK in chosen and track in (gag.THROW_TRACK, gag.SQUIRT_TRACK, gag.SOUND_TRACK):
+                self.inventory.addItem(track, 0)
+        self.d_setInventory(self.inventory.makeNetString())
+
     def chooseStartingTracks(self, chosen):
-        # Client-to-server RPC: pick exactly two starting gag tracks.
+        # Only a saved choice closes the picker during the tutorial.
         if self.getTutorialAck() or self.getChosenTracks():
             self.notify.warning('chooseStartingTracks: starter choice is closed')
             return
@@ -1856,10 +1868,7 @@ class DistributedToonAI(DistributedPlayerAI.DistributedPlayerAI, DistributedSmoo
         # TTA: send the derived track access to the client so it can actually use
         # and display the chosen gags (setChosenTracks alone doesn't do this).
         self.b_setTrackAccess(self.trackArray)
-        self.inventory.zeroInv()
-        for t in chosen:
-            self.inventory.addItem(t, 0)
-        self.d_setInventory(self.inventory.makeNetString())
+        self.grantStartingGags()
 
     def chooseUnlockedTrack(self, track):
         # Track unlocks are awarded by the training quest and its NPC.
